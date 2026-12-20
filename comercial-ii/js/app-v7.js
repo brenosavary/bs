@@ -1,6 +1,6 @@
 /**
  * 
- * 30102026-1540
+ * 20122026-1200
  *  
  *  */  
 
@@ -129,6 +129,12 @@ const state = {
         cliente: null,
         dimensao: null,
         origem: null
+    },
+    modalAnalitico: {
+        cliente: null,
+        dimensao: null,
+        origem: null,
+        agrupamento: 'detalhado'
     },
     detalhesMetas: {
         faturamento: 0,
@@ -593,6 +599,11 @@ function inicializarEventos() {
         renderizarTabelaComSpinner();
     });
 
+    document.getElementById('agrupamentoAnalitico')?.addEventListener('change', (e) => {
+        state.modalAnalitico.agrupamento = e.target.value || 'detalhado';
+        renderizarTabelaComSpinner();
+    });
+
     // Agrupamentos
     document.getElementById('visualizacaoGrafico').addEventListener('change', (e) => {
         state.agrupamentos.visualizacao = e.target.value;
@@ -748,12 +759,19 @@ function filtrarVendas(incluirFiltrosColuna = false, filtrosExtras = []) {
 // CÁLCULO DE KPIs E PROJEÇÃO
 // ============================================================================
 
+function obterChaveDocumento(venda) {
+    const numDoc = String(venda?.numero_pedido || '').trim();
+    if (!numDoc) return '';
+    const tipoDoc = String(venda?.tipo_documento || '').trim();
+    return `${tipoDoc}|${numDoc}`;
+}
+
 function contarPedidosDistintos(vendas) {
     // O endpoint DASHBOARD_COMERCIAL_II_dados_num_pedidos.rule foi desativado:
     // o código do pedido agora faz parte dos dados carregados na sessão.
     const codigosPedidos = new Set(
         vendas
-            .map(venda => venda.numero_pedido.trim())
+            .map(obterChaveDocumento)
             .filter(Boolean)
     );
 
@@ -1285,7 +1303,7 @@ function agruparPorPeriodo(vendas, tipo) {
         if (!data) return;
         let chave = tipo === 'ano' ? data.getFullYear().toString() : `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}`;
         if (!agrupado[chave]) {
-            agrupado[chave] = { valor_produto: 0, valor_servico: 0, valor_total: 0, custo: 0 };
+            agrupado[chave] = { valor_produto: 0, valor_servico: 0, valor_total: 0, custo: 0, documentos: new Set() };
         }
         const totalLinha = venda.valor_produto + venda.valor_servico;
         const valorEfetivo = totalLinha;
@@ -1294,6 +1312,8 @@ function agruparPorPeriodo(vendas, tipo) {
         agrupado[chave].valor_servico += venda.valor_servico;
         agrupado[chave].valor_total += valorEfetivo;
         agrupado[chave].custo += venda.custo;
+        const chaveDoc = obterChaveDocumento(venda);
+        if (chaveDoc) agrupado[chave].documentos.add(chaveDoc);
     });
 
     const lista = Object.entries(agrupado).map(([periodo, dados]) => ({
@@ -1301,7 +1321,8 @@ function agruparPorPeriodo(vendas, tipo) {
         valor_produto: dados.valor_produto,
         valor_servico: dados.valor_servico,
         custo: dados.custo,
-        valor_total: dados.valor_total
+        valor_total: dados.valor_total,
+        qtdDocs: dados.documentos.size
     })).sort((a, b) => a.periodo.localeCompare(b.periodo));
     
     return lista.map((item, index) => {
@@ -1316,10 +1337,21 @@ function agruparPorDimensao(vendas, dimensao, limite = null) {
         const chave = venda[dimensao];
         const totalLinha = venda.valor_produto + venda.valor_servico;
         const valorEfetivo = totalLinha;
-        agrupado[chave] = (agrupado[chave] || 0) + valorEfetivo;
+        if (!agrupado[chave]) {
+            agrupado[chave] = { valor: 0, documentos: new Set() };
+        }
+        agrupado[chave].valor += valorEfetivo;
+        const chaveDoc = obterChaveDocumento(venda);
+        if (chaveDoc) {
+            agrupado[chave].documentos.add(chaveDoc);
+        }
     });
 
-    let resultado = Object.entries(agrupado).map(([label, valor]) => ({ label, valor }));
+    let resultado = Object.entries(agrupado).map(([label, dados]) => ({
+        label,
+        valor: dados.valor,
+        qtdDocs: dados.documentos.size
+    }));
 
     // Se for no modal e a dimensão for cliente, aplicar filtro de valor mínimo
     if (dimensao === 'cliente' && state.modalCliente.valorMinimo > 0) {
@@ -1472,6 +1504,15 @@ async function atualizarGraficosModalComSpinner() {
 }
 
 async function abrirModalAnalitico(cliente = null, dimensao = null, origem = null) {
+    state.modalAnalitico.cliente = cliente;
+    state.modalAnalitico.dimensao = dimensao;
+    state.modalAnalitico.origem = origem;
+    state.modalAnalitico.agrupamento = 'detalhado';
+    const selectAgrupamento = document.getElementById('agrupamentoAnalitico');
+    if (selectAgrupamento) {
+        selectAgrupamento.value = 'detalhado';
+    }
+
     document.getElementById('modalAnalitico').classList.add('ativo');
     document.body.style.overflow = 'hidden';
     mostrarSpinner();
@@ -1640,7 +1681,11 @@ async function renderizarTabelaComSpinner() {
     mostrarSpinner();
     await cederAoNavegador();
     try {
-        renderizarTabelaAnalitica();
+        renderizarTabelaAnalitica(
+            state.modalAnalitico.cliente,
+            state.modalAnalitico.dimensao,
+            state.modalAnalitico.origem
+        );
         await cederAoNavegador();
     } finally {
         ocultarSpinner();
@@ -1652,8 +1697,52 @@ function renderizarTabelaAnalitica(cliente = null, dimensao = null, origem = nul
     const vendas = filtrarVendas(true, filtrosExtras);
     const tbody = document.getElementById('tabelaVendas');
     const tfoot = document.getElementById('tabelaVendasFooter');
+    const theadDetalhado = document.getElementById('theadDetalhado');
+    const theadAgrupado = document.getElementById('theadAgrupado');
+    const infoEl = document.getElementById('info-filtros-analitico');
 
     if (!tbody) return;
+
+    const qtdDocs = contarPedidosDistintos(vendas);
+    const agrupamento = state.modalAnalitico.agrupamento || 'detalhado';
+
+    if (infoEl) {
+        infoEl.textContent = `Vendas Filtradas — ${qtdDocs.toLocaleString('pt-BR')} documentos (${vendas.length.toLocaleString('pt-BR')} registros)`;
+    }
+
+    if (agrupamento !== 'detalhado') {
+        if (theadDetalhado) theadDetalhado.hidden = true;
+        if (theadAgrupado) theadAgrupado.hidden = false;
+
+        const grupos = agruparPorDimensao(vendas, agrupamento);
+        const totalFaturamento = grupos.reduce((sum, g) => sum + g.valor, 0);
+
+        tbody.innerHTML = grupos.map(g => {
+            const pct = totalFaturamento > 0 ? (g.valor / totalFaturamento) * 100 : 0;
+            const rotulo = g.label ? escaparHTML(g.label) : '(Sem informação)';
+            return `
+            <tr>
+                <td>${rotulo}</td>
+                <td class="numero">${g.qtdDocs.toLocaleString('pt-BR')}</td>
+                <td class="numero">${formatarMoeda(g.valor)}</td>
+                <td class="numero">${pct.toFixed(1).replace('.', ',')}%</td>
+            </tr>
+            `;
+        }).join('');
+
+        tfoot.innerHTML = `
+            <tr>
+                <td>Totais (${grupos.length.toLocaleString('pt-BR')} grupos)</td>
+                <td class="numero">${qtdDocs.toLocaleString('pt-BR')}</td>
+                <td class="numero">${formatarMoeda(totalFaturamento)}</td>
+                <td class="numero">100,0%</td>
+            </tr>
+        `;
+        return;
+    }
+
+    if (theadDetalhado) theadDetalhado.hidden = false;
+    if (theadAgrupado) theadAgrupado.hidden = true;
 
     tbody.innerHTML = vendas.map(v => {
         const valorTotalLinha = v.valor_produto + v.valor_servico;
@@ -1694,10 +1783,9 @@ function renderizarTabelaAnalitica(cliente = null, dimensao = null, origem = nul
         };
     }, { total: 0, valorProduto: 0, valorServico: 0, devolucao: 0, custo: 0 });
     
-    //TOTAIS (${vendas.length} registros)
     tfoot.innerHTML = `
         <tr>
-            <td colspan="15"></td>
+            <td colspan="15">Totais (${qtdDocs.toLocaleString('pt-BR')} documentos / ${vendas.length.toLocaleString('pt-BR')} registros)</td>
             <td class="numero">${formatarMoeda(totais.valorProduto)}</td>
             <td class="numero">${formatarMoeda(totais.valorServico)}</td>
             <td class="numero">${formatarMoeda(totais.total)}</td>
@@ -1759,7 +1847,9 @@ function cederAoNavegador() {
 }
 
 function exportarExcel() {
-    const vendas = filtrarVendas(true);
+    const { cliente, dimensao, origem } = state.modalAnalitico;
+    const filtrosExtras = origem ? [origem, { valor: cliente, dimensao }] : [{ valor: cliente, dimensao }];
+    const vendas = filtrarVendas(true, filtrosExtras);
     const data = vendas.map(v => {
         const valorTotalLinha = v.valor_produto + v.valor_servico;
         return {
@@ -1786,8 +1876,29 @@ function exportarExcel() {
         };
     });
 
-    const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(data);
     XLSX.utils.book_append_sheet(wb, ws, "Vendas");
+
+    const resumos = [
+        ['rota', 'Por Rota'],
+        ['vendedor', 'Por Vendedor'],
+        ['cidade', 'Por Cidade'],
+        ['regiao', 'Por Região'],
+        ['cliente', 'Por Cliente']
+    ];
+    resumos.forEach(([dim, nomeAba]) => {
+        const grupos = agruparPorDimensao(vendas, dim);
+        const totalFat = grupos.reduce((sum, g) => sum + g.valor, 0);
+        const linhas = grupos.map(g => ({
+            'Descrição': g.label || '(Sem informação)',
+            'Qtd. Documentos': g.qtdDocs,
+            'Faturamento': g.valor,
+            '% Participação': totalFat > 0 ? Number(((g.valor / totalFat) * 100).toFixed(2)) : 0
+        }));
+        const wsResumo = XLSX.utils.json_to_sheet(linhas);
+        XLSX.utils.book_append_sheet(wb, wsResumo, nomeAba);
+    });
+
     XLSX.writeFile(wb, "vendas_analitico.xlsx");
 }

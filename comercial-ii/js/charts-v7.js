@@ -261,6 +261,8 @@ function renderizarGraficoPeriodo(containerId, dados, type = 'column') {
                 });
                 
                 const item = dados[this.points[0].point.index];
+                const qtdDocs = item?.qtdDocs ?? 0;
+                html += 'Documentos: ' + qtdDocs.toLocaleString('pt-BR') + '<br>';
                 const variacaoStr = item.variacao !== 0 ?
                     '<span style="color:' + (item.variacao >= 0 ? '#10B981' : '#EF4444') + '; font-weight: bold;">' +
                         (item.variacao >= 0 ? '▲' : '▼') + ' ' + Math.abs(item.variacao).toFixed(1) + '% vs período anterior' +
@@ -347,7 +349,8 @@ function renderizarGraficoDimensao(containerId, dados, dimensao) {
                 },
                 formatter: function () {
                     const pct = faturamentoTotal > 0 ? (this.y / faturamentoTotal * 100) : 0;
-                    return `<b>${this.category}</b><br>Faturamento: R$ ${this.y.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${pct.toFixed(1)}% do total)`;
+                    const qtdDocs = this.point.qtdDocs ?? 0;
+                    return `<b>${this.category}</b><br>Faturamento: R$ ${this.y.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${pct.toFixed(1)}% do total)<br>Documentos: ${qtdDocs.toLocaleString('pt-BR')}`;
                 }
             },
             plotOptions: {
@@ -358,9 +361,11 @@ function renderizarGraficoDimensao(containerId, dados, dimensao) {
                         allowOverlap: false,
                         formatter: function() {
                             const pct = faturamentoTotal > 0 ? (this.y / faturamentoTotal * 100) : 0;
+                            const qtdDocs = this.point.qtdDocs ?? 0;
+                            const docLabel = qtdDocs === 1 ? 'doc' : 'docs';
                             return '<span style="background-color: rgba(255, 255, 255, 0.85); padding: 2px 4px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.12); box-shadow: 0 1px 3px rgba(0,0,0,0.08); color: #1F2937; font-weight: bold; font-size: 11px; white-space: nowrap;">R$ ' + 
                                    this.y.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + 
-                                   ' (' + pct.toFixed(1) + '%)</span>';
+                                   ' (' + pct.toFixed(1) + '% • ' + qtdDocs.toLocaleString('pt-BR') + ' ' + docLabel + ')</span>';
                         },
                         style: { fontSize: '14.4px', zIndex: 9999 },
                         zIndex: 9999
@@ -379,7 +384,8 @@ function renderizarGraficoDimensao(containerId, dados, dimensao) {
                 name: 'Faturamento',
                 data: dados.map((d, i) => ({ 
                     name: d.label, 
-                    y: d.valor, 
+                    y: d.valor,
+                    qtdDocs: d.qtdDocs,
                     color: cores[i % cores.length] 
                 }))
             }],
@@ -405,7 +411,8 @@ function renderizarGraficoDimensao(containerId, dados, dimensao) {
                 },
                 formatter: function () {
                     const pct = faturamentoTotal > 0 ? (this.y / faturamentoTotal * 100) : 0;
-                    return `<b>${this.point.name}</b><br/>Faturamento: R$ ${this.y.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${pct.toFixed(1)}%)`;
+                    const qtdDocs = this.point.qtdDocs ?? 0;
+                    return `<b>${this.point.name}</b><br/>Faturamento: R$ ${this.y.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${pct.toFixed(1)}%)<br/>Documentos: ${qtdDocs.toLocaleString('pt-BR')}`;
                 }
             },
             plotOptions: {
@@ -418,7 +425,9 @@ function renderizarGraficoDimensao(containerId, dados, dimensao) {
                         allowOverlap: false,
                         formatter: function() {
                             const pct = faturamentoTotal > 0 ? (this.y / faturamentoTotal * 100) : 0;
-                            return '<b>' + this.point.name + '</b>: ' + pct.toFixed(1) + '%';
+                            const qtdDocs = this.point.qtdDocs ?? 0;
+                            const docLabel = qtdDocs === 1 ? 'doc' : 'docs';
+                            return '<b>' + this.point.name + '</b>: ' + pct.toFixed(1) + '% (' + qtdDocs.toLocaleString('pt-BR') + ' ' + docLabel + ')';
                         },
                         style: { fontSize: '14.4px' }
                     },
@@ -434,7 +443,7 @@ function renderizarGraficoDimensao(containerId, dados, dimensao) {
             series: [{
                 name: 'Faturamento',
                 colorByPoint: true,
-                data: dadosPizza.map(d => ({ name: d.label, y: d.valor }))
+                data: dadosPizza.map(d => ({ name: d.label, y: d.valor, qtdDocs: d.qtdDocs }))
             }],
             credits: { enabled: false }
         });

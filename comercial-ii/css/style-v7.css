@@ -1,6 +1,6 @@
 /**
  * 
- * 19102026-1615
+ * 20122026-1200
  *  
  * */  
 
@@ -1014,6 +1014,17 @@ html, body {
     display: flex;
     gap: 10px;
     align-items: center;
+    flex-wrap: wrap;
+}
+
+.select-agrupamento-analitico {
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.85rem;
+    background-color: var(--bg-card, #ffffff);
+    color: var(--text-primary, #1f2937);
+    cursor: pointer;
 }
 
 .btn-atualizar-analitico {

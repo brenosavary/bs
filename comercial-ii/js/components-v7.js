@@ -198,12 +198,20 @@
                         <div class="tabela-header">
                             <h3 id="info-filtros-analitico">Vendas Filtradas</h3>
                             <div class="tabela-header-actions">
+                                <select id="agrupamentoAnalitico" class="select-agrupamento-analitico" title="Agrupar relatório analítico">
+                                    <option value="detalhado" selected>Detalhado (Registros)</option>
+                                    <option value="rota">Resumo por Rota</option>
+                                    <option value="vendedor">Resumo por Vendedor</option>
+                                    <option value="cidade">Resumo por Cidade</option>
+                                    <option value="regiao">Resumo por Região</option>
+                                    <option value="cliente">Resumo por Cliente</option>
+                                </select>
                                 <button id="btnAtualizarAnalitico" class="btn-atualizar-analitico">🔄 Atualizar Filtros</button>
                                 <button id="btnExportar" class="btn-exportar">Exportar para Excel</button>
                             </div>
                         </div>
                         <table class="tabela-vendas">
-                            <thead>
+                            <thead id="theadDetalhado">
                                 <tr>
                                     <th>Data <input type="text" class="col-filter" data-col="data" placeholder="Filtrar..."></th>
                                     <th>Nº Pedido <input type="text" class="col-filter" data-col="numero_pedido" placeholder="Filtrar..."></th>
@@ -225,6 +233,14 @@
                                     <th>Valor</th>
                                     <th>Devolução</th>
                                     <th>Custo</th>
+                                </tr>
+                            </thead>
+                            <thead id="theadAgrupado" hidden>
+                                <tr>
+                                    <th>Descrição</th>
+                                    <th class="numero">Qtd. Documentos</th>
+                                    <th class="numero">Faturamento</th>
+                                    <th class="numero">% Participação</th>
                                 </tr>
                             </thead>
                             <tbody id="tabelaVendas"></tbody>
